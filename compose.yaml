@@ -1,0 +1,80 @@
+x-datasource: &datasource
+  SPRING_DATASOURCE_USERNAME: recetaya
+  SPRING_DATASOURCE_PASSWORD: ${MYSQL_APP_PASSWORD:?Define MYSQL_APP_PASSWORD}
+
+x-mysql-dependency: &mysql-dependency
+  mysql:
+    condition: service_healthy
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Define MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: db_usuarios
+      MYSQL_USER: recetaya
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:?Define MYSQL_APP_PASSWORD}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql-init.sql:/docker-entrypoint-initdb.d/10-recetaya.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u "$$MYSQL_USER" -D recetaya_recetas -e "SELECT 1"']
+      interval: 5s
+      timeout: 5s
+      retries: 25
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: recetaya
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Define RABBITMQ_PASSWORD}
+    ports:
+      - '127.0.0.1:15672:15672'
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, check_running]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  auth-usuarios:
+    build: ../recetaya-auth-usuarios
+    depends_on: *mysql-dependency
+    environment:
+      <<: *datasource
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/db_usuarios
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET}
+    ports:
+      - '127.0.0.1:8081:8081'
+
+  recetas:
+    build: ../recetaya-recetas
+    depends_on: *mysql-dependency
+    environment:
+      <<: *datasource
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/recetaya_recetas
+    ports:
+      - '127.0.0.1:8080:8080'
+
+  inventario:
+    build: ../recetaya-inventario
+    depends_on: *mysql-dependency
+    environment:
+      <<: *datasource
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/db_inventario
+    ports:
+      - '127.0.0.1:8082:8082'
+
+  dispensacion:
+    build: ../recetaya-dispensacion
+    depends_on: *mysql-dependency
+    environment:
+      <<: *datasource
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/recetaya_dispensacion
+    ports:
+      - '127.0.0.1:8084:8084'
+
+volumes:
+  mysql-data:
+  rabbitmq-data:
