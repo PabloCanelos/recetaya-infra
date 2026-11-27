@@ -1,0 +1,15 @@
+meta {
+  name: Usuarios sin token
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{auth}}/api/v1/usuarios
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 403
+}

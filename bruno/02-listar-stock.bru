@@ -1,0 +1,15 @@
+meta {
+  name: Listar stock
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{inventario}}/api/v1/stock
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}

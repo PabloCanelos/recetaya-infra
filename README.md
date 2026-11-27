@@ -37,3 +37,9 @@ Todos los puertos publicados están enlazados a `127.0.0.1`. El login con `Conte
 MySQL y RabbitMQ guardan sus datos en volúmenes. La primera inicialización de MySQL crea cuatro esquemas para los microservicios. La reserva por mensajería y la configuración de Swarm y AWS se verifican en etapas posteriores.
 
 Para detener este entorno y conservar sus volúmenes, ejecuta `docker compose -p recetaya-ep3 down`.
+
+## Pruebas con Bruno
+
+Abre la carpeta `bruno` como colección y selecciona el entorno **Local**. Configura `demoEmail` y `demoPassword` en Bruno con el usuario de demostración del repositorio Auth/Usuarios. Ejecuta **Iniciar sesión** antes de **Usuarios con token**. La colección guarda el JWT de esa respuesta para la segunda solicitud.
+
+La colección consulta Recetas, Inventario y Dispensación. En Auth/Usuarios comprueba que la consulta de usuarios devuelve `403` sin token y `200` con un JWT válido.
