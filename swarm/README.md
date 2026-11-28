@@ -23,9 +23,13 @@ docker stack services recetaya
 docker stack ps recetaya
 ```
 
-`swarm/images.env` fija la versión de cada servicio al commit publicado en GHCR. Los cuatro servicios y sus dependencias comparten la red `recetaya_backend`. MySQL y RabbitMQ usan volúmenes locales y se ejecutan en el nodo etiquetado. Esa configuración conserva sus datos en el mismo nodo durante los reinicios. Un fallo de ese nodo requiere recuperar sus datos antes de volver a levantar las dependencias.
+`swarm/images.env` fija la versión de cada microservicio al commit publicado en GHCR. Los cuatro microservicios comparten la red `recetaya_backend` con MySQL. MySQL usa un volumen local y se ejecuta en el nodo etiquetado. Si ese nodo falla, recupera los datos de MySQL antes de levantar la base de datos en otro nodo.
 
-Los servicios se prueban desde la red interna. Para exponerlos al cliente se necesita el punto de acceso que se defina para la demostración. El stack mantiene MySQL y RabbitMQ dentro de la red interna.
+Los servicios se prueban desde la red interna. MySQL se mantiene en esa red. El acceso del cliente se configura para la demostración.
+
+## Actualizar un stack existente sin recrear servicios
+
+Conserva una copia de `stack.yml` en el manager, reemplázalo por la versión actualizada y valida la configuración con `docker stack config -c stack.yml` después de cargar `swarm/images.env`. Para retirar el broker de un stack ya desplegado, elimina únicamente `recetaya_rabbitmq` con `docker service rm recetaya_rabbitmq`. Esta operación conserva los volúmenes y los secretos existentes. Comprueba los cinco servicios con `docker stack services recetaya`.
 
 ## Verificar el escalado
 
@@ -38,4 +42,4 @@ docker service ps recetaya_recetas
 docker run --rm --network recetaya_backend curlimages/curl --fail http://recetas:8080/api/v1/recetas
 ```
 
-Para el video, conserva la salida de `docker node ls`, `docker stack services recetaya` y `docker service ps recetaya_recetas`, junto con la prueba HTTP antes y después del escalado. La reserva asíncrona con RabbitMQ se verifica al integrar el productor y el consumidor.
+Para el video, conserva la salida de `docker node ls`, `docker stack services recetaya` y `docker service ps recetaya_recetas`, junto con la prueba HTTP antes y después del escalado. La reserva asíncrona se verifica al integrar Recetas con Amazon SQS, AWS Lambda e Inventario.
