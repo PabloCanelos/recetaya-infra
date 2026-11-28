@@ -43,3 +43,13 @@ docker run --rm --network recetaya_backend curlimages/curl --fail http://recetas
 ```
 
 Para el video, conserva la salida de `docker node ls`, `docker stack services recetaya` y `docker service ps recetaya_recetas`, junto con la prueba HTTP antes y después del escalado. La reserva asíncrona se verifica al integrar Recetas con Amazon SQS, AWS Lambda e Inventario.
+
+## Desplegar con GitHub Actions
+
+Los workflows de los microservicios prueban y publican las imágenes en GHCR. Para desplegar una versión, actualiza `swarm/images.env` con el SHA de la imagen publicada. El workflow de infraestructura valida el stack en cada PR. En `main`, un cambio de despliegue inicia la actualización si está configurado el manager. También se puede iniciar desde **Actions → Validar y desplegar Swarm → Run workflow** en `main`.
+
+En **Settings → Secrets and variables → Actions** de `recetaya-infra`, crea la variable `SWARM_MANAGER_INSTANCE_ID` con el ID del manager y los secretos `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` y `AWS_SESSION_TOKEN` de Learner Lab. Renueva los tres cuando caduque la sesión. Configura primero los secretos y luego la variable, que habilita el job de AWS.
+
+El manager debe estar en ejecución en `us-east-1`, registrado en Systems Manager, con los secretos de Swarm ya creados y el acceso a GHCR configurado para Docker como root. Comprueba que la sesión de Learner Lab permite `ssm:SendCommand` para el manager y `ssm:ListCommandInvocations` para consultar el resultado. Si aparece `AccessDenied`, guarda el mensaje para revisar el permiso.
+
+La ejecución envía el stack del commit al manager y verifica los cuatro endpoints en la red interna de Swarm. Guarda el enlace al run, el SHA, los estados de los servicios y los códigos HTTP. Si necesitas desplegar manualmente otra versión, usa los archivos del commit correspondiente.

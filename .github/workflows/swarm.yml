@@ -1,0 +1,99 @@
+name: Validar y desplegar Swarm
+
+on:
+  pull_request:
+    branches: [main, feature/docker-swarm]
+  push:
+    branches: [main]
+    paths:
+      - stack.yml
+      - mysql-init.sql
+      - swarm/images.env
+      - swarm/deploy.sh
+      - .github/workflows/swarm.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validar el stack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validar configuración y script
+        run: |
+          bash -n swarm/deploy.sh
+          set -a
+          . ./swarm/images.env
+          set +a
+          docker stack config -c stack.yml >/dev/null
+
+  deploy:
+    name: Desplegar y probar en AWS
+    needs: validate
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.SWARM_MANAGER_INSTANCE_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    concurrency:
+      group: recetaya-swarm-learner-lab
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Ejecutar despliegue en el manager
+        env:
+          SWARM_MANAGER_INSTANCE_ID: ${{ vars.SWARM_MANAGER_INSTANCE_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_DEFAULT_REGION: us-east-1
+          AWS_PAGER: ''
+        run: |
+          set -euo pipefail
+          : "${AWS_ACCESS_KEY_ID:?Falta AWS_ACCESS_KEY_ID}"
+          : "${AWS_SECRET_ACCESS_KEY:?Falta AWS_SECRET_ACCESS_KEY}"
+          : "${AWS_SESSION_TOKEN:?Falta AWS_SESSION_TOKEN}"
+
+          bundle=$(tar -czf - stack.yml mysql-init.sql swarm/images.env swarm/deploy.sh | base64 -w0)
+          remote=$(cat <<SCRIPT
+          set -eu
+          export HOME=/root DOCKER_CONFIG=/root/.docker
+          release=\$(mktemp -d)
+          trap 'rm -rf -- "\$release"' EXIT
+          printf '%s' '$bundle' | base64 -d | tar -xzf - -C "\$release"
+          cd "\$release"
+          bash swarm/deploy.sh
+          SCRIPT
+          )
+          parameters=$(jq -cn --arg script "$remote" '{commands:[$script],executionTimeout:["480"]}')
+          command_id=$(aws ssm send-command \
+            --document-name AWS-RunShellScript --instance-ids "$SWARM_MANAGER_INSTANCE_ID" \
+            --timeout-seconds 60 \
+            --comment "RecetaYa $GITHUB_SHA" --parameters "$parameters" \
+            --query Command.CommandId --output text)
+          echo "SSM Command ID: $command_id"
+
+          for attempt in {1..55}; do
+            invocation=$(aws ssm list-command-invocations --command-id "$command_id" \
+              --instance-id "$SWARM_MANAGER_INSTANCE_ID" --details --output json)
+            status=$(jq -r '.CommandInvocations[0].Status // ""' <<< "$invocation")
+            case "$status" in
+              ''|Pending|InProgress|Delayed|Cancelling)
+                sleep 10
+                ;;
+              *)
+                jq -r '.CommandInvocations[0].CommandPlugins[]?.Output' <<< "$invocation"
+                echo "Estado SSM: $status"
+                [[ "$status" == Success ]]
+                exit
+                ;;
+            esac
+          done
+          echo "Tiempo agotado al consultar SSM para $command_id" >&2
+          exit 1
