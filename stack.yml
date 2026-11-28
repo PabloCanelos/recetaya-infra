@@ -46,22 +46,6 @@ services:
       timeout: 5s
       retries: 25
 
-  rabbitmq:
-    image: rabbitmq:4-management
-    hostname: rabbitmq
-    networks: [backend]
-    deploy: *storage
-    secrets:
-      - source: rabbitmq_config
-        target: /etc/rabbitmq/conf.d/20-recetaya.conf
-    volumes:
-      - rabbitmq-data:/var/lib/rabbitmq
-    healthcheck:
-      test: [CMD, rabbitmq-diagnostics, -q, check_running]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-
   auth-usuarios:
     <<: *java
     image: ${AUTH_IMAGE:?Define AUTH_IMAGE}
@@ -110,7 +94,6 @@ networks:
 
 volumes:
   mysql-data:
-  rabbitmq-data:
 
 configs:
   mysql_init:
@@ -120,8 +103,6 @@ secrets:
   mysql_root_password:
     external: true
   mysql_app_password:
-    external: true
-  rabbitmq_config:
     external: true
   jwt_secret:
     external: true
