@@ -1,0 +1,19 @@
+meta {
+  name: Usuarios con token
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{auth}}/api/v1/usuarios
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{jwt}}
+}
+
+assert {
+  res.status: eq 200
+}

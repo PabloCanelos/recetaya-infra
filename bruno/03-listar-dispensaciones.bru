@@ -1,0 +1,15 @@
+meta {
+  name: Listar dispensaciones
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{dispensacion}}/api/v1/dispensaciones
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}

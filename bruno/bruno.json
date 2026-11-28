@@ -1,0 +1,6 @@
+{
+  "version": "1",
+  "name": "RecetaYa EP3",
+  "type": "collection",
+  "ignore": [".git", "node_modules"]
+}

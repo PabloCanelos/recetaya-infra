@@ -1,0 +1,108 @@
+version: '3.8'
+
+x-java: &java
+  networks: [backend]
+  deploy:
+    replicas: 1
+    restart_policy:
+      condition: on-failure
+      delay: 10s
+
+x-datasource: &datasource
+  SPRING_DATASOURCE_USERNAME: recetaya
+  SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+
+x-datasource-secret: &datasource-secret
+  source: mysql_app_password
+  target: spring.datasource.password
+  uid: '10001'
+  gid: '10001'
+  mode: 0400
+
+x-storage: &storage
+  placement:
+    constraints:
+      - node.labels.recetaya.storage == true
+
+services:
+  mysql:
+    image: mysql:8.4
+    networks: [backend]
+    deploy: *storage
+    environment:
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql_root_password
+      MYSQL_DATABASE: db_usuarios
+      MYSQL_USER: recetaya
+      MYSQL_PASSWORD_FILE: /run/secrets/mysql_app_password
+    secrets: [mysql_root_password, mysql_app_password]
+    configs:
+      - source: mysql_init
+        target: /docker-entrypoint-initdb.d/10-recetaya.sql
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$$(cat /run/secrets/mysql_app_password)" mysql -h 127.0.0.1 -u recetaya -D recetaya_recetas -e "SELECT 1"']
+      interval: 5s
+      timeout: 5s
+      retries: 25
+
+  auth-usuarios:
+    <<: *java
+    image: ${AUTH_IMAGE:?Define AUTH_IMAGE}
+    environment:
+      <<: *datasource
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/db_usuarios
+    secrets:
+      - *datasource-secret
+      - source: jwt_secret
+        target: jwt.secret
+        uid: '10001'
+        gid: '10001'
+        mode: 0400
+
+  recetas:
+    <<: *java
+    image: ${RECETAS_IMAGE:?Define RECETAS_IMAGE}
+    environment:
+      <<: *datasource
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/recetaya_recetas
+    secrets:
+      - *datasource-secret
+
+  inventario:
+    <<: *java
+    image: ${INVENTARIO_IMAGE:?Define INVENTARIO_IMAGE}
+    environment:
+      <<: *datasource
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/db_inventario
+    secrets:
+      - *datasource-secret
+
+  dispensacion:
+    <<: *java
+    image: ${DISPENSACION_IMAGE:?Define DISPENSACION_IMAGE}
+    environment:
+      <<: *datasource
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/recetaya_dispensacion
+    secrets:
+      - *datasource-secret
+
+networks:
+  backend:
+    driver: overlay
+    attachable: true
+
+volumes:
+  mysql-data:
+
+configs:
+  mysql_init:
+    file: ./mysql-init.sql
+
+secrets:
+  mysql_root_password:
+    external: true
+  mysql_app_password:
+    external: true
+  jwt_secret:
+    external: true

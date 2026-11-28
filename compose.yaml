@@ -23,21 +23,6 @@ services:
       timeout: 5s
       retries: 25
 
-  rabbitmq:
-    image: rabbitmq:4-management
-    environment:
-      RABBITMQ_DEFAULT_USER: recetaya
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Define RABBITMQ_PASSWORD}
-    ports:
-      - '127.0.0.1:15672:15672'
-    volumes:
-      - rabbitmq-data:/var/lib/rabbitmq
-    healthcheck:
-      test: [CMD, rabbitmq-diagnostics, -q, check_running]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-
   auth-usuarios:
     build: ../recetaya-auth-usuarios
     depends_on: *mysql-dependency
@@ -77,4 +62,3 @@ services:
 
 volumes:
   mysql-data:
-  rabbitmq-data:
