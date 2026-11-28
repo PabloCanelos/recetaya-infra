@@ -5,9 +5,11 @@ import org.springframework.cloud.function.adapter.aws.FunctionInvoker;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class ReservaStockFunctionInvokerTest {
 
@@ -21,7 +23,11 @@ class ReservaStockFunctionInvokerTest {
                 ReservaStockApplication.class.getName()
         );
 
-        try {
+        // El evento vacío se valida antes de que se necesite una conexión HTTP.
+        try (var httpClient = mockStatic(HttpClient.class)) {
+            HttpClient.Builder builder = mock(HttpClient.Builder.class, RETURNS_SELF);
+            when(builder.build()).thenReturn(mock(HttpClient.class));
+            httpClient.when(HttpClient::newBuilder).thenReturn(builder);
 
             String eventoJson = """
                     {

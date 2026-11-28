@@ -33,6 +33,12 @@ class ReservaStockServiceTest {
     private static final ReservaStockRequestDTO SOLICITUD =
             new ReservaStockRequestDTO(123, 1, 2, 1);
 
+    private static final String STOCK_INSUFICIENTE = """
+            {
+                "mensaje": "Stock insuficiente para realizar la reserva"
+            }
+            """;
+
     private static final String RESERVA_ACTIVA = """
             {
                 "idReserva": 10,
@@ -96,11 +102,7 @@ class ReservaStockServiceTest {
                 .when(inventarioClient)
                 .buscarReservaPorReceta(123);
 
-        doReturn(respuesta(400, """
-                {
-                    "mensaje": "Stock insuficiente para realizar la reserva"
-                }
-                """))
+        doReturn(respuesta(400, STOCK_INSUFICIENTE))
                 .when(inventarioClient)
                 .reservarMedicamento(SOLICITUD);
 
@@ -110,8 +112,60 @@ class ReservaStockServiceTest {
 
         assertDoesNotThrow(() -> servicio.procesar(MENSAJE));
 
+        var orden = inOrder(inventarioClient, recetasClient);
+        orden.verify(inventarioClient).buscarReservaPorReceta(123);
+        orden.verify(inventarioClient).reservarMedicamento(SOLICITUD);
+        orden.verify(inventarioClient).buscarReservaPorReceta(123);
+        orden.verify(recetasClient).actualizarEstado(123, "RESERVA_RECHAZADA");
         verify(recetasClient)
                 .actualizarEstado(123, "RESERVA_RECHAZADA");
+        verify(recetasClient, never())
+                .actualizarEstado(123, "STOCK_RESERVADO");
+    }
+
+    @Test
+    void debeConfirmarReservaConcurrenteAnteStockInsuficiente() throws Exception {
+        simularRecetaPendiente();
+        doReturn(respuesta(404, "{}"), respuesta(200, RESERVA_ACTIVA))
+                .when(inventarioClient)
+                .buscarReservaPorReceta(123);
+        doReturn(respuesta(400, STOCK_INSUFICIENTE))
+                .when(inventarioClient)
+                .reservarMedicamento(SOLICITUD);
+        doReturn(respuesta(200, "{}"))
+                .when(recetasClient)
+                .actualizarEstado(123, "STOCK_RESERVADO");
+
+        assertDoesNotThrow(() -> servicio.procesar(MENSAJE));
+
+        var orden = inOrder(inventarioClient, recetasClient);
+        orden.verify(inventarioClient).buscarReservaPorReceta(123);
+        orden.verify(inventarioClient).reservarMedicamento(SOLICITUD);
+        orden.verify(inventarioClient).buscarReservaPorReceta(123);
+        orden.verify(recetasClient).actualizarEstado(123, "STOCK_RESERVADO");
+        verify(recetasClient, never())
+                .actualizarEstado(123, "RESERVA_RECHAZADA");
+    }
+
+    @Test
+    void debeRecuperarReservaSiFalloLaActualizacionDeEstado() throws Exception {
+        simularRecetaPendiente();
+        doReturn(respuesta(404, "{}"), respuesta(200, RESERVA_ACTIVA))
+                .when(inventarioClient)
+                .buscarReservaPorReceta(123);
+        doReturn(respuesta(201, RESERVA_ACTIVA))
+                .when(inventarioClient)
+                .reservarMedicamento(SOLICITUD);
+        doReturn(respuesta(503, "{}"), respuesta(200, "{}"))
+                .when(recetasClient)
+                .actualizarEstado(123, "STOCK_RESERVADO");
+
+        assertThrows(IllegalStateException.class, () -> servicio.procesar(MENSAJE));
+        assertDoesNotThrow(() -> servicio.procesar(MENSAJE));
+
+        verify(inventarioClient, times(2)).buscarReservaPorReceta(123);
+        verify(inventarioClient).reservarMedicamento(SOLICITUD);
+        verify(recetasClient, times(2)).actualizarEstado(123, "STOCK_RESERVADO");
     }
 
     @Test

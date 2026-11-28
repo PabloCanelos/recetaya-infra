@@ -90,7 +90,10 @@ public class ReservaStockService {
                     .equals(jsonMapper.readTree(respuesta.body())
                             .path("mensaje").asString())) {
 
-                actualizarEstado(mensaje.idReceta(), RESERVA_RECHAZADA);
+                String estadoFinal = existeReservaCompatible(solicitud)
+                        ? STOCK_RESERVADO
+                        : RESERVA_RECHAZADA;
+                actualizarEstado(mensaje.idReceta(), estadoFinal);
                 return;
             }
 
