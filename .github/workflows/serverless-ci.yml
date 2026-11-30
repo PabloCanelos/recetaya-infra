@@ -1,0 +1,57 @@
+name: CI serverless
+
+on:
+  push:
+    branches:
+      - main
+      - feature/gateway-reservas
+    paths:
+      - 'serverless/reserva-stock/**'
+      - 'serverless/jwt-authorizer/**'
+      - '.github/workflows/serverless-ci.yml'
+  pull_request:
+    paths:
+      - 'serverless/reserva-stock/**'
+      - 'serverless/jwt-authorizer/**'
+      - '.github/workflows/serverless-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verificar ${{ matrix.module }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [reserva-stock, jwt-authorizer]
+
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: |
+            serverless/${{ matrix.module }}/pom.xml
+            serverless/${{ matrix.module }}/.mvn/wrapper/maven-wrapper.properties
+
+      - name: Compilar y ejecutar pruebas
+        working-directory: serverless/${{ matrix.module }}
+        run: sh ./mvnw --batch-mode --no-transfer-progress clean verify
+
+      - name: Publicar JAR del módulo
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.module }}-jar
+          path: serverless/${{ matrix.module }}/target/${{ matrix.module }}-*-aws.jar
+          if-no-files-found: error
