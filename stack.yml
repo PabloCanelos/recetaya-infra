@@ -66,6 +66,12 @@ services:
     environment:
       <<: *datasource
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/recetaya_recetas
+      AWS_SQS_RESERVA_URL: https://sqs.us-east-1.amazonaws.com/315335653469/recetaya-reservas-prueba
+    ports:
+      - target: 8080
+        published: 18080
+        protocol: tcp
+        mode: ingress
     secrets:
       - *datasource-secret
 
@@ -75,9 +81,13 @@ services:
     environment:
       <<: *datasource
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/db_inventario
+    ports:
+      - target: 8082
+        published: 18082
+        protocol: tcp
+        mode: ingress
     secrets:
       - *datasource-secret
-
   dispensacion:
     <<: *java
     image: ${DISPENSACION_IMAGE:?Define DISPENSACION_IMAGE}
