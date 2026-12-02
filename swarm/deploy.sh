@@ -9,7 +9,7 @@ set +a
 docker node ls
 docker stack config -c stack.yml >/dev/null
 if ! timeout 240s docker stack deploy --with-registry-auth --resolve-image changed \
-  --detach=false -c stack.yml recetaya; then
+  -c stack.yml recetaya; then
   docker stack ps recetaya --no-trunc || true
   exit 1
 fi
