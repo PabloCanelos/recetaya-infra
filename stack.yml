@@ -118,7 +118,8 @@ volumes:
 
 configs:
   mysql_init:
-    file: ./mysql-init.sql
+    external: true
+    name: recetaya_mysql_init
 
 secrets:
   mysql_root_password:
