@@ -52,6 +52,11 @@ services:
     environment:
       <<: *datasource
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/db_usuarios
+    ports:
+      - target: 8081
+        published: 18081
+        protocol: tcp
+        mode: ingress
     secrets:
       - *datasource-secret
       - source: jwt_secret
@@ -88,12 +93,18 @@ services:
         mode: ingress
     secrets:
       - *datasource-secret
+
   dispensacion:
     <<: *java
     image: ${DISPENSACION_IMAGE:?Define DISPENSACION_IMAGE}
     environment:
       <<: *datasource
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/recetaya_dispensacion
+    ports:
+      - target: 8084
+        published: 18084
+        protocol: tcp
+        mode: ingress
     secrets:
       - *datasource-secret
 
