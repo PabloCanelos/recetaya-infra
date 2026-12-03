@@ -46,3 +46,18 @@ La colección consulta Recetas, Inventario y Dispensación. En Auth/Usuarios com
 ## Docker Swarm
 
 La [guía de Swarm](swarm/README.md) explica cómo agregar un worker, crear los secretos, desplegar el stack y probar el escalado con las imágenes de GHCR.
+
+
+## Infraestructura CloudFormation
+
+La configuración de API Gateway está versionada en
+`cloudformation/recetaya-api-routes.yaml`.
+
+El workflow `.github/workflows/cloudformation.yml`
+valida automáticamente la plantilla mediante cfn-lint.
+
+La actualización del stack AWS requiere ejecución
+manual autorizada para evitar cambios no controlados.
+
+Consulta [la guía de CloudFormation](cloudformation/README.md)
+para conocer los recursos y su configuración.
