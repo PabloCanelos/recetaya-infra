@@ -1,0 +1,90 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Authorizer JWT y rutas explicitas de RecetaYa para una HTTP API existente
+Parameters:
+  HttpApiId:
+    Type: String
+  AuthorizerFunctionArn:
+    Type: String
+  AuthIntegrationId:
+    Type: String
+  RecetasIntegrationId:
+    Type: String
+  InventarioIntegrationId:
+    Type: String
+  DispensacionIntegrationId:
+    Type: String
+Resources:
+  JwtAuthorizer:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Properties:
+      ApiId: !Ref HttpApiId
+      Name: RecetaYaJwt
+      AuthorizerType: REQUEST
+      AuthorizerPayloadFormatVersion: '2.0'
+      EnableSimpleResponses: true
+      AuthorizerResultTtlInSeconds: 0
+      IdentitySource:
+        - '$request.header.Authorization'
+      AuthorizerUri: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AuthorizerFunctionArn}/invocations'
+  AllowAuthorizerInvocation:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref AuthorizerFunctionArn
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApiId}/authorizers/${JwtAuthorizer}'
+  Login:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApiId
+      RouteKey: 'POST /api/v1/auth/login'
+      Target: !Sub 'integrations/${AuthIntegrationId}'
+      AuthorizationType: NONE
+  Usuarios:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApiId
+      RouteKey: 'GET /api/v1/usuarios'
+      Target: !Sub 'integrations/${AuthIntegrationId}'
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref JwtAuthorizer
+  ListarRecetas:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApiId
+      RouteKey: 'GET /api/v1/recetas'
+      Target: !Sub 'integrations/${RecetasIntegrationId}'
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref JwtAuthorizer
+  CrearReceta:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApiId
+      RouteKey: 'POST /api/v1/recetas'
+      Target: !Sub 'integrations/${RecetasIntegrationId}'
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref JwtAuthorizer
+  ListarMedicamentos:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApiId
+      RouteKey: 'GET /api/v1/medicamentos'
+      Target: !Sub 'integrations/${InventarioIntegrationId}'
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref JwtAuthorizer
+  CrearMedicamento:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApiId
+      RouteKey: 'POST /api/v1/medicamentos'
+      Target: !Sub 'integrations/${InventarioIntegrationId}'
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref JwtAuthorizer
+  Dispensaciones:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApiId
+      RouteKey: 'GET /api/v1/dispensaciones'
+      Target: !Sub 'integrations/${DispensacionIntegrationId}'
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref JwtAuthorizer

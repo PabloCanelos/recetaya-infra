@@ -1,0 +1,86 @@
+name: Validar infraestructura API Gateway
+
+on:
+  pull_request:
+    paths:
+      - 'cloudformation/recetaya-api-routes.yaml'
+      - '.github/workflows/cloudformation.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cloudformation/recetaya-api-routes.yaml'
+      - '.github/workflows/cloudformation.yml'
+  workflow_dispatch:
+    inputs:
+      desplegar:
+        description: 'Actualizar el stack existente en AWS (requiere credenciales y autorización)'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    name: Validar CloudFormation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Obtener codigo
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Configurar Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Instalar validador
+        run: python -m pip install --disable-pip-version-check cfn-lint
+      - name: Validar plantilla de API Gateway
+        run: cfn-lint --template cloudformation/recetaya-api-routes.yaml
+
+  desplegar:
+    name: Actualizar stack existente (solo manual)
+    needs: validar
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.desplegar == true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: recetaya-cloudformation-api-routes
+      cancel-in-progress: false
+    steps:
+      - name: Obtener codigo
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Comprobar stack y credenciales
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_DEFAULT_REGION: us-east-1
+          AWS_PAGER: ''
+        run: |
+          set -euo pipefail
+          : "${AWS_ACCESS_KEY_ID:?Credencial AWS_ACCESS_KEY_ID no configurada}"
+          : "${AWS_SECRET_ACCESS_KEY:?Credencial AWS_SECRET_ACCESS_KEY no configurada}"
+          : "${AWS_SESSION_TOKEN:?Credencial AWS_SESSION_TOKEN no configurada}"
+          estado=$(aws cloudformation describe-stacks --stack-name recetaya-api-routes \
+            --query 'Stacks[0].StackStatus' --output text)
+          test "$estado" = UPDATE_COMPLETE || test "$estado" = CREATE_COMPLETE
+          echo "Stack existente comprobado: $estado"
+      - name: Desplegar la plantilla sobre el stack existente
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_DEFAULT_REGION: us-east-1
+          AWS_PAGER: ''
+        run: |
+          set -euo pipefail
+          aws cloudformation deploy \
+            --stack-name recetaya-api-routes \
+            --template-file cloudformation/recetaya-api-routes.yaml \
+            --region us-east-1 \
+            --no-fail-on-empty-changeset
