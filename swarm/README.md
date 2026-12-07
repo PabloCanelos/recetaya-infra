@@ -53,3 +53,25 @@ En **Settings → Secrets and variables → Actions** de `recetaya-infra`, crea 
 El manager debe estar en ejecución en `us-east-1`, registrado en Systems Manager, con los secretos de Swarm ya creados y el acceso a GHCR configurado para Docker como root. Comprueba que la sesión de Learner Lab permite `ssm:SendCommand` para el manager y `ssm:ListCommandInvocations` para consultar el resultado. Si aparece `AccessDenied`, guarda el mensaje para revisar el permiso.
 
 La ejecución envía el stack del commit al manager y verifica los cuatro endpoints en la red interna de Swarm. Guarda el enlace al run, el SHA, los estados de los servicios y los códigos HTTP. Si necesitas desplegar manualmente otra versión, usa los archivos del commit correspondiente.
+
+## Productor SQS de la EFT
+
+En **ambos** nodos propios, desde una copia del fork, instala el mismo renovador antes de desplegar el stack. Usa el ID de tu cuenta AWS confirmada.
+
+```bash
+sudo install -D -m 0755 swarm/renew-eft-sqs.py /usr/local/libexec/recetaya-eft-sqs.py
+sudo bash swarm/install-eft-sqs-renewer.sh "$AWS_EXPECTED_ACCOUNT"
+```
+
+El perfil EC2 del host solicita a STS una sesión de hasta 15 minutos, acotada a `sqs:SendMessage` sobre `recetaya-reservas-prueba`. El temporizador renueva cada 90 segundos. La sesión permanece en `/run` y el archivo se reemplaza de forma atómica. Solo Recetas monta ese directorio en lectura y usa `credential_process`. Un reinicio de la EC2 vuelve a crear el directorio y activa el temporizador. La renovación no reinicia la tarea.
+
+Antes de la defensa, verifica en ambos nodos `systemctl is-active recetaya-eft-sqs.timer` y consulta `journalctl -u recetaya-eft-sqs.service` para comprobar una emisión reciente. Verifica el flujo con la cola propia y conserva únicamente el estado y la expiración de cada renovación. Evita imprimir el archivo de sesión. Si el permiso o el perfil dejan de estar disponibles, el temporizador registra el fallo y la última sesión caduca según su plazo.
+
+Para revertir, restaura primero la especificación anterior de Recetas, con su URL de cola vacía y sin el montaje. Después deshabilita el temporizador y el servicio en ambos nodos y retira sus archivos y la sesión de `/run`. No purgues la cola como parte del rollback.
+
+### Evidencia del productor · 7 de diciembre de 2026
+
+- Worker emitió una sesión con su perfil desde SSM `54f7f0aa-a8d3-474c-94f6-c04b1b804e13`.
+- Dos réplicas, una por nodo, respondieron HTTP 200. En SSM `6b372c40-617d-4c0d-a443-5cf0884f9c29`, ambas tareas conservaron su identificador y cero reinicios mientras avanzó la expiración del archivo. Las dos sesiones renovadas denegaron `GetQueueAttributes`.
+- POST único desde el worker, SSM `332c77f7-a7a8-419c-bfa8-87e01cd57442`, 19:25:14 de Chile. HTTP 201, receta sintética `1`, estado `PENDIENTE_RESERVA`. El log del productor confirmó el envío a SQS.
+- La asociación SQS → Lambda se mantuvo deshabilitada. La reserva y el cambio de estado son evidencia de una etapa posterior y requieren preparar stock de prueba antes de consumir el mensaje.

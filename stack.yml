@@ -72,6 +72,13 @@ services:
       <<: *datasource
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/recetaya_recetas
       AWS_SQS_RESERVA_URL: ${AWS_SQS_RESERVA_URL:-}
+      AWS_CONFIG_FILE: /run/recetaya-sqs/aws-config
+      AWS_EC2_METADATA_DISABLED: "true"
+    volumes:
+      - type: bind
+        source: /run/recetaya-eft-sqs
+        target: /run/recetaya-sqs
+        read_only: true
     ports:
       - target: 8080
         published: 18080
