@@ -1,0 +1,41 @@
+# EFT — Evidencia de API Gateway y JWT
+
+Registro del 7 de diciembre de 2026. Cuenta individual AWS Academy terminada
+en 0043, región us-east-1. HTTP API existente 9vxkq35u2e.
+
+## Evidencia confirmada
+
+- Código del proxy y matriz de CI publicados en el commit
+  c7512af3dfeff48b955652e8f33d12dfb6653e58 del fork personal.
+- Maven Wrapper con Java 21.0.8 y clean verify del proxy. 14 pruebas, cero fallos,
+  errores u omisiones. Verifican siete destinos permitidos, rechazo de rutas
+  internas y desconocidas, consulta, encabezados, errores de transporte y payload.
+- [Ejecución CI 47939018716](https://github.com/PabloCanelos/recetaya-infra/actions/runs/47939018716)
+  exitosa para http-proxy, reserva-stock y jwt-authorizer.
+- [Artefacto del proxy](https://github.com/PabloCanelos/recetaya-infra/actions/runs/47939018716/artifacts/16111149434),
+  SHA-256 3FCF274AA9CA2FABA07594E1B7C8F46C228E9F5D0B0AAF81600CC5E2FB09E652.
+- [Artefacto original del autorizador](https://github.com/Receta-ya/recetaya-infra/actions/runs/46200493776/artifacts/15284713425),
+  SHA-256 24BDF446355FB3D1C29565C528DBD432CC23595E477306838751CB46B44C2726.
+- La lectura inicial mostró las siete rutas existentes sin integración. SQS–Lambda
+  se observó en Enabled con lote de 1. La ejecución se detuvo en una comprobación
+  previa, antes de crear funciones o grupos y antes de actualizar rutas.
+
+## Impedimento y pruebas pendientes
+
+AWS Academy devolvió AccessDeniedException para apigateway:GET sobre la HTTP API
+y sus rutas. El primer intento registró una denegación explícita de política de
+organización y la repetición registró la política de identidad voc-cancel-cred.
+La reanudación requiere una sesión activa que permita administrar la HTTP API
+existente. Si persiste la denegación de organización, requiere revisión del
+administrador de Academy.
+
+Una vez recuperado el acceso, comprobar el estado previo de las rutas, configurar
+el grupo privado y desplegar los JAR. Verificar la conectividad desde el proxy a
+los cuatro microservicios, el login real, la compatibilidad del JWT, los permisos
+de los dos roles y la denegación de tokens inválidos y rutas excluidas. Conservar
+los códigos HTTP y los identificadores de solicitud sin datos sensibles.
+
+La ejecución CI y los artefactos respaldan el empaquetado (IE9) y la etapa de
+integración continua. Las pruebas reales del Gateway para IE4 e IE5, el despliegue
+y la evidencia del pipeline en la nube (IE13–IE15) siguen pendientes. La
+integración de reservas del IE18 quedó fuera de las modificaciones.
