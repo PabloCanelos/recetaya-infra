@@ -6,9 +6,15 @@ set -a
 . ./swarm/images.env
 set +a
 
+for variable in AUTH_IMAGE RECETAS_IMAGE INVENTARIO_IMAGE DISPENSACION_IMAGE; do
+  export "$variable=recetaya-local/${!variable#ghcr.io/receta-ya/}"
+done
+mountpoint -q /srv/recetaya
+docker config inspect recetaya_mysql_init >/dev/null 2>&1 ||
+  docker config create recetaya_mysql_init mysql-init.sql >/dev/null
 docker node ls
 docker stack config -c stack.yml >/dev/null
-if ! timeout 240s docker stack deploy --with-registry-auth --resolve-image changed \
+if ! timeout 240s docker stack deploy --resolve-image never \
   -c stack.yml recetaya; then
   docker stack ps recetaya --no-trunc || true
   exit 1
@@ -23,7 +29,7 @@ probe() {
   [[ "$status" == "$expected" ]]
 }
 
-for attempt in {1..8}; do
+for attempt in {1..20}; do
   if probe http://recetas:8080/api/v1/recetas 200 &&
      probe http://inventario:8082/api/v1/stock 200 &&
      probe http://dispensacion:8084/api/v1/dispensaciones 200 &&

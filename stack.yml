@@ -71,7 +71,7 @@ services:
     environment:
       <<: *datasource
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/recetaya_recetas
-      AWS_SQS_RESERVA_URL: https://sqs.us-east-1.amazonaws.com/315335653469/recetaya-reservas-prueba
+      AWS_SQS_RESERVA_URL: ${AWS_SQS_RESERVA_URL:-}
     ports:
       - target: 8080
         published: 18080
@@ -115,6 +115,11 @@ networks:
 
 volumes:
   mysql-data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /srv/recetaya/mysql
 
 configs:
   mysql_init:

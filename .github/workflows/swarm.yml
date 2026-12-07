@@ -36,7 +36,7 @@ jobs:
   deploy:
     name: Desplegar y probar en AWS
     needs: validate
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.SWARM_MANAGER_INSTANCE_ID != ''
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && vars.SWARM_MANAGER_INSTANCE_ID != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     concurrency:
@@ -48,6 +48,7 @@ jobs:
           persist-credentials: false
       - name: Ejecutar despliegue en el manager
         env:
+          AWS_EXPECTED_ACCOUNT: ${{ vars.AWS_EXPECTED_ACCOUNT }}
           SWARM_MANAGER_INSTANCE_ID: ${{ vars.SWARM_MANAGER_INSTANCE_ID }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -59,6 +60,12 @@ jobs:
           : "${AWS_ACCESS_KEY_ID:?Falta AWS_ACCESS_KEY_ID}"
           : "${AWS_SECRET_ACCESS_KEY:?Falta AWS_SECRET_ACCESS_KEY}"
           : "${AWS_SESSION_TOKEN:?Falta AWS_SESSION_TOKEN}"
+
+          : "${AWS_EXPECTED_ACCOUNT:?Falta AWS_EXPECTED_ACCOUNT}"
+          [[ "$(aws sts get-caller-identity --query Account --output text)" == "$AWS_EXPECTED_ACCOUNT" ]]
+          manager_role=$(aws ec2 describe-instances --instance-ids "$SWARM_MANAGER_INSTANCE_ID" --query 'Reservations[0].Instances[0].Tags[?Key==`Role`].Value|[0]' --output text)
+          manager_project=$(aws ec2 describe-instances --instance-ids "$SWARM_MANAGER_INSTANCE_ID" --query 'Reservations[0].Instances[0].Tags[?Key==`Project`].Value|[0]' --output text)
+          [[ "$manager_role" == manager && "$manager_project" == RecetaYa-EFT ]]
 
           bundle=$(tar -czf - stack.yml mysql-init.sql swarm/images.env swarm/deploy.sh | base64 -w0)
           remote=$(cat <<SCRIPT
