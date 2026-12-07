@@ -14,7 +14,7 @@ docker config inspect recetaya_mysql_init >/dev/null 2>&1 ||
   docker config create recetaya_mysql_init mysql-init.sql >/dev/null
 docker node ls
 docker stack config -c stack.yml >/dev/null
-if ! timeout 90s docker stack deploy --detach=true --resolve-image never \
+if ! timeout 90s docker stack deploy --resolve-image never \
   -c stack.yml recetaya; then
   docker stack ps recetaya --no-trunc || true
   exit 1
