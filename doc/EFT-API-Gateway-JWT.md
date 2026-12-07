@@ -39,3 +39,56 @@ La ejecución CI y los artefactos respaldan el empaquetado (IE9) y la etapa de
 integración continua. Las pruebas reales del Gateway para IE4 e IE5, el despliegue
 y la evidencia del pipeline en la nube (IE13–IE15) siguen pendientes. La
 integración de reservas del IE18 quedó fuera de las modificaciones.
+
+## Reanudación y despliegue
+
+La sesión renovada volvió a permitir la lectura y actualización de API Gateway.
+SSM d1b3239f-2f38-407d-9cf8-ba6f0e8a640a confirmó manager y worker Ready/Active,
+cinco servicios Swarm 1/1 y respuestas privadas de los cuatro microservicios.
+La asociación SQS de reserva-stock siguió Enabled con lote de 1 antes y
+después del despliegue.
+
+En us-east-1 se desplegaron recetaya-eft-http-proxy y
+recetaya-eft-jwt-authorizer con Java 21 y los JAR verificados de CI. El grupo
+sg-0a1ed810d125254b2 limita la salida del proxy a Swarm en TCP 18080, 18081,
+18082 y 18084. Swarm admite esos puertos desde el grupo del proxy. Se mantuvo
+la integración de reservas existente.
+
+[HTTP API 9vxkq35u2e](https://9vxkq35u2e.execute-api.us-east-1.amazonaws.com).
+Las siete rutas existentes usan la integración rir5kig con payload 2.0.
+El autorizador z8ue56 usa REQUEST, respuestas simples y TTL 0. Firma HS512
+con el secreto de Auth configurado de forma cifrada en Lambda. La única ruta
+pública es POST /api/v1/auth/login. Las otras seis tienen CUSTOM. En Lambda
+proxy se comprobaron Auth (login vacío 400, usuarios sin JWT 403), Recetas
+200, Inventario 200 y Dispensación 200.
+
+### Pruebas reales de HTTP API
+
+SSM ece11cf3-c773-4e1b-864b-86d97c468efb registró **14/14** resultados
+esperados. Se usaron JWT sintéticos de corta duración, sin registrar su
+contenido. Los POST de negocio solo se probaron con un rol no autorizado.
+
+| Caso | HTTP | ID de solicitud |
+| --- | --- | --- |
+| Login público con cuerpo vacío | 400 | ICfiFizCoAMESlA= |
+| Sin token | 401 | ICfiVjTNoAMEa3w= |
+| Token inválido | 403 | ICfiWi3nIAMEaJg= |
+| Firma alterada | 403 | ICfihgz_IAMESVg= |
+| Token expirado | 403 | ICfimi97oAMESXw= |
+| Recetas con filtro y MEDICO | 200 | ICfingNkoAMEaHA= |
+| Inventario con FARMACEUTICO | 200 | ICfiohYYIAMEaYw= |
+| Dispensación con FARMACEUTICO | 200 | ICfipgP3IAMESgw= |
+| Dispensación con MEDICO | 403 | ICfiqjxLoAMESJA= |
+| POST Recetas con FARMACEUTICO | 403 | ICfirjBZoAMESNw= |
+| POST Medicamentos con MEDICO | 403 | ICfirgyFoAMEaaQ= |
+| Rol desconocido | 403 | ICfirj9YoAMEajg= |
+| Ruta interna excluida | 404 | ICfishSBoAMESyQ= |
+| POST Dispensación excluido | 404 | ICfisiYuoAMESTA= |
+
+La evidencia cubre el Gateway y su política para IE4 e IE5. El registro de
+CI conserva la evidencia de IE9. Para IE13–IE15, distinguir la ejecución del
+pipeline de CI de la configuración manual del despliegue AWS. Para cerrar la
+validación con usuarios reales queda pendiente obtener un JWT en un login
+exitoso con una cuenta de prueba de Auth y usarlo en Usuarios y las rutas
+de su rol. El login vacío acredita conectividad y acceso público. Los JWT
+sintéticos acreditan la firma y la política en Gateway.
