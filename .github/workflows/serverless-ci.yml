@@ -5,14 +5,17 @@ on:
     branches:
       - main
       - feature/gateway-reservas
+      - feature/eft-http-api
     paths:
       - 'serverless/reserva-stock/**'
       - 'serverless/jwt-authorizer/**'
+      - 'serverless/http-proxy/**'
       - '.github/workflows/serverless-ci.yml'
   pull_request:
     paths:
       - 'serverless/reserva-stock/**'
       - 'serverless/jwt-authorizer/**'
+      - 'serverless/http-proxy/**'
       - '.github/workflows/serverless-ci.yml'
 
 permissions:
@@ -27,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [reserva-stock, jwt-authorizer]
+        module: [reserva-stock, jwt-authorizer, http-proxy]
 
     steps:
       - name: Obtener código
