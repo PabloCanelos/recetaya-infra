@@ -75,3 +75,19 @@ Para revertir, restaura primero la especificación anterior de Recetas, con su U
 - Dos réplicas, una por nodo, respondieron HTTP 200. En SSM `6b372c40-617d-4c0d-a443-5cf0884f9c29`, ambas tareas conservaron su identificador y cero reinicios mientras avanzó la expiración del archivo. Las dos sesiones renovadas denegaron `GetQueueAttributes`.
 - POST único desde el worker, SSM `332c77f7-a7a8-419c-bfa8-87e01cd57442`, 19:25:14 de Chile. HTTP 201, receta sintética `1`, estado `PENDIENTE_RESERVA`. El log del productor confirmó el envío a SQS.
 - La asociación SQS → Lambda se mantuvo deshabilitada. La reserva y el cambio de estado son evidencia de una etapa posterior y requieren preparar stock de prueba antes de consumir el mensaje.
+
+### Evidencia de extremo a extremo · 7 de diciembre de 2026
+
+Entorno individual de AWS Academy en `us-east-1`. Se procesó el único mensaje existente de la receta sintética `1`, publicado a las 19:25:14 de Chile. No se creó otra receta ni se retiró el mensaje manualmente.
+
+| Verificación | Evidencia observada |
+|---|---|
+| Datos de Inventario | SSM `6412d8e4-b458-48c5-b41b-9c84170eb996`. Las altas REST de medicamento, sucursal y stock devolvieron HTTP 200 y el ID `1` en cada caso. Stock inicial disponible `1` y reservado `0`. |
+| Asociación SQS → Lambda | UUID `4f30cb30-09a4-4e19-b4f1-06e440e2a69c`. Cola `recetaya-reservas-prueba`, lote `1`. Se habilitó tras validar el stock inicial. |
+| Función de reserva | `recetaya-reserva-prueba`, Java 21. SHA-256 del paquete en Base64 `SMQBkWfUQhbirlcPLYJkr5+Cc749RYYUGSxOSKlvGTU=`, cotejado con el JAR [reserva-stock de CI](https://github.com/Receta-ya/recetaya-infra/actions/runs/46200493776). |
+| CloudWatch Logs | Grupo `/aws/lambda/recetaya-reserva-prueba`. Request ID `19052b3c-40ad-569c-8f0c-48ad77840158`. El log marcó inicio de procesamiento de la receta `1` a las 19:36:30.894 y finalización a las 19:36:31.476 de Chile. Un `REPORT`, sin error observado, duración `1835.17 ms`. |
+| Reserva y receta | SSM `bd5afa3f-a4b2-4cc0-8de8-360854c10d94`. Los GET privados devolvieron HTTP 200. Reserva `1` en estado `ACTIVA` para receta `1`, sucursal `1`, medicamento `1` y cantidad `1`. La receta quedó `STOCK_RESERVADO`. |
+| Inventario final | Stock `1`, disponible `0`, reservado `1`. Diferencia: disponible `1 → 0`, reservado `0 → 1`. |
+| Confirmación SQS | En el minuto 19:36 de Chile, las métricas `AWS/SQS NumberOfMessagesReceived` y `NumberOfMessagesDeleted` registraron una unidad cada una. La cola pasó de 1 visible a 0 visibles, 0 en vuelo y 0 diferidos. La eliminación se produjo durante el consumo exitoso. |
+
+La prueba acredita el flujo **Recetas → SQS → Lambda → Inventario → actualización de Recetas** para una reserva de un medicamento. Los identificadores de ejecución corresponden a recursos ya existentes del entorno individual.
