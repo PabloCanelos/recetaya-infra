@@ -92,3 +92,26 @@ validación con usuarios reales queda pendiente obtener un JWT en un login
 exitoso con una cuenta de prueba de Auth y usarlo en Usuarios y las rutas
 de su rol. El login vacío acredita conectividad y acceso público. Los JWT
 sintéticos acreditan la firma y la política en Gateway.
+
+## Validación con usuario de Auth
+
+En la cuenta individual terminada en 0043 se comprobó que ambas EC2 están
+en ejecución, ambos nodos Swarm están Ready/Active y los cinco servicios
+están 1/1. La asociación SQS–Lambda siguió Enabled, con lote de 1.
+
+SSM 923c4023-7be7-4395-8102-567faf9969ad registró las comprobaciones privadas
+de los backends con estos resultados esperados:
+
+| Comprobación privada | HTTP |
+| --- | --- |
+| Auth, usuarios sin JWT | 403 |
+| Recetas, listar | 200 |
+| Inventario, listar medicamentos | 200 |
+| Dispensación, listar | 200 |
+
+Una transacción SQL de solo lectura en db_usuarios, respaldada por SSM
+44605629-2d17-4c0d-a9a8-72ba04b6bfb5, devolvió 0 usuarios y 0 activos.
+La comprobación se detuvo antes de crear datos. Pendiente de autorización
+para una cuenta sintética y de ejecutar login vía Gateway, comprobación del
+JWT emitido por Auth y casos de acceso por rol. En esta etapa todavía no se
+generaron identificadores HTTP de login o autorización con un usuario real.
