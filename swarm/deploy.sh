@@ -7,7 +7,7 @@ set -a
 set +a
 
 for variable in AUTH_IMAGE RECETAS_IMAGE INVENTARIO_IMAGE DISPENSACION_IMAGE; do
-  export "$variable=recetaya-local/${!variable#ghcr.io/receta-ya/}"
+  export "$variable=recetaya-local/${!variable##*/}"
 done
 mountpoint -q /srv/recetaya
 docker config inspect recetaya_mysql_init >/dev/null 2>&1 ||

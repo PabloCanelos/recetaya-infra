@@ -107,6 +107,8 @@ services:
     environment:
       <<: *datasource
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/recetaya_dispensacion
+      RECETAYA_RECETAS_URL: http://recetas:8080
+      RECETAYA_INVENTARIO_URL: http://inventario:8082
     ports:
       - target: 8084
         published: 18084
