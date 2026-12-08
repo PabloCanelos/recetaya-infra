@@ -1,4 +1,4 @@
-name: Validar infraestructura API Gateway
+name: Validar infraestructura AWS
 
 on:
   pull_request:
@@ -11,23 +11,17 @@ on:
       - 'cloudformation/recetaya-api-routes.yaml'
       - '.github/workflows/cloudformation.yml'
   workflow_dispatch:
-    inputs:
-      desplegar:
-        description: 'Actualizar el stack existente en AWS (requiere credenciales y autorización)'
-        required: true
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 jobs:
   validar:
-    name: Validar CloudFormation
+    name: Validar plantilla CloudFormation
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Obtener codigo
+      - name: Obtener código
         uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -37,50 +31,124 @@ jobs:
           python-version: '3.12'
       - name: Instalar validador
         run: python -m pip install --disable-pip-version-check cfn-lint
-      - name: Validar plantilla de API Gateway
+      - name: Validar plantilla
         run: cfn-lint --template cloudformation/recetaya-api-routes.yaml
 
-  desplegar:
-    name: Actualizar stack existente (solo manual)
+  validar_aws:
+    name: Validar servicios AWS existentes
     needs: validar
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.desplegar == true }}
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    concurrency:
-      group: recetaya-cloudformation-api-routes
-      cancel-in-progress: false
+    timeout-minutes: 8
     steps:
-      - name: Obtener codigo
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - name: Comprobar stack y credenciales
+      - name: Comprobar la configuración desplegada
+        shell: bash
         env:
+          AWS_EXPECTED_ACCOUNT: ${{ vars.AWS_EXPECTED_ACCOUNT }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
           AWS_DEFAULT_REGION: us-east-1
           AWS_PAGER: ''
+          AWS_CLI_AUTO_PROMPT: 'off'
         run: |
           set -euo pipefail
-          : "${AWS_ACCESS_KEY_ID:?Credencial AWS_ACCESS_KEY_ID no configurada}"
-          : "${AWS_SECRET_ACCESS_KEY:?Credencial AWS_SECRET_ACCESS_KEY no configurada}"
-          : "${AWS_SESSION_TOKEN:?Credencial AWS_SESSION_TOKEN no configurada}"
-          estado=$(aws cloudformation describe-stacks --stack-name recetaya-api-routes \
-            --query 'Stacks[0].StackStatus' --output text)
-          test "$estado" = UPDATE_COMPLETE || test "$estado" = CREATE_COMPLETE
-          echo "Stack existente comprobado: $estado"
-      - name: Desplegar la plantilla sobre el stack existente
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
-          AWS_DEFAULT_REGION: us-east-1
-          AWS_PAGER: ''
-        run: |
-          set -euo pipefail
-          aws cloudformation deploy \
-            --stack-name recetaya-api-routes \
-            --template-file cloudformation/recetaya-api-routes.yaml \
-            --region us-east-1 \
-            --no-fail-on-empty-changeset
+
+          readonly region=us-east-1 api_id=9vxkq35u2e
+          readonly authorizer=recetaya-eft-jwt-authorizer proxy=recetaya-eft-http-proxy
+          readonly reserva=recetaya-reserva-prueba queue=recetaya-reservas-prueba
+          check='Preparación'
+          trap 'printf "::error::Falló la comprobación: %s\n" "$check"; printf -- "- Falló: %s\n" "$check" >> "$GITHUB_STEP_SUMMARY"' ERR
+          printf '## Validación de servicios AWS existentes\n\n' >> "$GITHUB_STEP_SUMMARY"
+
+          aws_read() {
+            aws --region "$region" --no-cli-pager "$@"
+          }
+
+          pass() {
+            printf 'OK: %s\n' "$check"
+            printf -- '- OK: %s\n' "$check" >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          check='Sesión temporal, cuenta individual y región us-east-1'
+          : "${AWS_ACCESS_KEY_ID:?Falta el secreto temporal de AWS}"
+          : "${AWS_SECRET_ACCESS_KEY:?Falta el secreto temporal de AWS}"
+          : "${AWS_SESSION_TOKEN:?Falta el token temporal de AWS}"
+          [[ "$AWS_EXPECTED_ACCOUNT" =~ ^[0-9]{8}0043$ ]]
+          account=$(aws_read sts get-caller-identity --query Account --output text)
+          [[ "$account" == "$AWS_EXPECTED_ACCOUNT" ]]
+          pass
+
+          check='EC2 de la EFT y nodos SSM Online'
+          nodes=$(aws_read ec2 describe-instances \
+            --filters Name=tag:Project,Values=RecetaYa-EFT Name=instance-state-name,Values=running \
+            --query 'Reservations[].Instances[].{id:InstanceId,vpc:VpcId,role:Tags[?Key==`Role`]|[0].Value}' --output json)
+          jq -e 'length == 2 and (map(.role) | sort) == ["manager","worker"]
+            and (map(.vpc) | unique | length) == 1 and all(.[]; .vpc != null)' <<< "$nodes" > /dev/null
+          vpc=$(jq -r '.[0].vpc' <<< "$nodes")
+          node_ids=$(jq -c 'map(.id) | sort' <<< "$nodes")
+          online=$(aws_read ssm describe-instance-information \
+            --query 'InstanceInformationList[?PingStatus==`Online`].InstanceId' --output json)
+          jq -e --argjson expected "$node_ids" '($expected - .) == []' <<< "$online" > /dev/null
+          pass
+
+          check='Lambda Java 21 activas y VPC del proxy y de reservas'
+          function_config() {
+            aws_read lambda get-function-configuration --function-name "$1" \
+              --query '{arn:FunctionArn,state:State,runtime:Runtime,vpc:VpcConfig.VpcId,updated:LastUpdateStatus}' --output json
+          }
+          for function_name in "$proxy" "$authorizer" "$reserva"; do
+            function_config "$function_name" | jq -e --arg name "$function_name" \
+              --arg authorizer "$authorizer" --arg vpc "$vpc" \
+              '.state == "Active" and .runtime == "java21" and .updated == "Successful"
+              and (if $name == $authorizer then (.vpc == null or .vpc == "") else .vpc == $vpc end)' > /dev/null
+          done
+          pass
+
+          check='HTTP API activa y etapa automática'
+          aws_read apigatewayv2 get-api --api-id "$api_id" --output json \
+            | jq -e '.ProtocolType == "HTTP" and .DisableExecuteApiEndpoint == false' > /dev/null
+          aws_read apigatewayv2 get-stage --api-id "$api_id" --stage-name '$default' --output json \
+            | jq -e '.AutoDeploy == true and (.DeploymentId | type == "string" and length > 0)' > /dev/null
+          pass
+
+          check='Integración única AWS_PROXY con payload 2.0'
+          proxy_arn="arn:aws:lambda:$region:$account:function:$proxy"
+          integrations=$(aws_read apigatewayv2 get-integrations --api-id "$api_id" --output json)
+          integration_id=$(jq -er --arg arn "$proxy_arn" '
+            .Items | select(length == 1)
+            | .[] | select(.IntegrationType == "AWS_PROXY" and .PayloadFormatVersion == "2.0"
+                and (.IntegrationUri == $arn or (.IntegrationUri | endswith("/functions/" + $arn + "/invocations"))))
+            | .IntegrationId | select(type == "string" and length > 0)' <<< "$integrations")
+          pass
+
+          check='Autorizador JWT Lambda, respuestas simples y caché desactivada'
+          authorizer_uri="arn:aws:apigateway:$region:lambda:path/2015-03-31/functions/arn:aws:lambda:$region:$account:function:$authorizer/invocations"
+          authorizers=$(aws_read apigatewayv2 get-authorizers --api-id "$api_id" --output json)
+          authorizer_id=$(jq -er --arg uri "$authorizer_uri" '
+            .Items | select(length == 1)
+            | .[] | select(.Name == "RecetaYaJwt" and .AuthorizerType == "REQUEST" and .AuthorizerUri == $uri
+                and .AuthorizerPayloadFormatVersion == "2.0" and .EnableSimpleResponses == true
+                and .AuthorizerResultTtlInSeconds == 0 and .IdentitySource == ["$request.header.Authorization"])
+            | .AuthorizerId | select(type == "string" and length > 0)' <<< "$authorizers")
+          pass
+
+          check='Siete rutas exactas; solo el login es público'
+          expected_routes='["POST /api/v1/auth/login","GET /api/v1/usuarios","GET /api/v1/recetas","POST /api/v1/recetas","GET /api/v1/medicamentos","POST /api/v1/medicamentos","GET /api/v1/dispensaciones"]'
+          aws_read apigatewayv2 get-routes --api-id "$api_id" --output json \
+            | jq -e --argjson keys "$expected_routes" --arg target "integrations/$integration_id" --arg auth "$authorizer_id" '
+              .Items | (map(.RouteKey) | sort) == ($keys | sort)
+              and all(.[]; .Target == $target
+                and (if .RouteKey == "POST /api/v1/auth/login"
+                  then .AuthorizationType == "NONE" and (.AuthorizerId == null or .AuthorizerId == "")
+                  else .AuthorizationType == "CUSTOM" and .AuthorizerId == $auth end))' > /dev/null
+          pass
+
+          check='Cola de reservas y asociación SQS–Lambda habilitada; lote 1'
+          queue_url=$(aws_read sqs get-queue-url --queue-name "$queue" --query QueueUrl --output text)
+          [[ "$queue_url" == "https://sqs.$region.amazonaws.com/$account/$queue" ]]
+          aws_read lambda list-event-source-mappings --function-name "$reserva" --output json \
+            | jq -e --arg arn "arn:aws:sqs:$region:$account:$queue" '
+              .EventSourceMappings | length == 1
+              and all(.[]; .EventSourceArn == $arn and .State == "Enabled" and .BatchSize == 1)' > /dev/null
+          pass
