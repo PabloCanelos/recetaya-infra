@@ -71,6 +71,7 @@ jobs:
           remote=$(cat <<SCRIPT
           set -eu
           export HOME=/root DOCKER_CONFIG=/root/.docker
+          export RECETAYA_OUTBOX_ENABLED=true
           export AWS_SQS_RESERVA_URL="https://sqs.us-east-1.amazonaws.com/$AWS_EXPECTED_ACCOUNT/recetaya-reservas-prueba"
           release=\$(mktemp -d)
           trap 'rm -rf -- "\$release"' EXIT
