@@ -45,7 +45,7 @@ en las comprobaciones de estado anteriores.
 
 ### Alta, lecturas y actualizaciones
 
-SSM $(System.Collections.Hashtable.Id)
+SSM a70e3fa3-50ca-400d-8a64-1b394cd391a7
 
 | Comprobación | Solicitud | HTTP | ID Gateway |
 | --- | --- | --- | --- |
@@ -78,7 +78,7 @@ SSM $(System.Collections.Hashtable.Id)
 
 ### Continuación y limpieza
 
-SSM $(System.Collections.Hashtable.Id)
+SSM 00bc6b41-8d31-4159-8128-6a2d2d9cc0b4
 
 | Comprobación | Solicitud | HTTP | ID Gateway |
 | --- | --- | --- | --- |
