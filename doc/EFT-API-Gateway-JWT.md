@@ -115,3 +115,43 @@ La comprobación se detuvo antes de crear datos. Pendiente de autorización
 para una cuenta sintética y de ejecutar login vía Gateway, comprobación del
 JWT emitido por Auth y casos de acceso por rol. En esta etapa todavía no se
 generaron identificadores HTTP de login o autorización con un usuario real.
+
+### Cierre de la validación con JWT emitido por Auth
+
+La ruta interna de alta exige un usuario autenticado. El esquema individual
+tenía vacíos los catálogos de usuarios y roles. El alta inicial autorizada
+insertó en una transacción el rol base MEDICO y una única cuenta sintética
+activa, con BCrypt de costo 10 compatible con Auth. Se preservó la cuenta
+para la demostración. La contraseña quedó cifrada localmente por Windows
+fuera del fork. No se habilitó una ruta pública de registro ni se cargó el
+resto de la semilla. Evidencia de alta SSM
+1c4c6585-7e96-4978-b78d-c6084a977865.
+
+Se obtuvo un JWT mediante el login real por HTTPS. Auth emitió HS512,
+rol MEDICO y vigencia de 3600 segundos. Se comprobó la coherencia de sujeto,
+ID, rol, emisión y expiración sin registrar los valores sensibles. El mismo
+JWT fue admitido por el autorizer y el backend Auth devolvió la cuenta
+sintética activa al consultar Usuarios.
+
+| Caso | HTTP | ID de solicitud |
+| --- | --- | --- |
+| POST login real de Auth | 200 | ICh-BjxOIAMEbTg= |
+| GET Usuarios autenticado | 200 | ICh-li9WIAMEbTQ= |
+| GET Recetas con filtro STOCK_RESERVADO | 200 | ICh_Cjc_IAMEbUw= |
+| GET Medicamentos | 200 | ICh_NgeBIAMEb6w= |
+| POST Recetas permitido, JSON malformado | 400 | ICh_VgwzoAMEVzw= |
+| POST Medicamentos restringido para MEDICO | 403 | ICh_cjh3oAMEVnA= |
+| GET Dispensaciones restringido para MEDICO | 403 | ICh_hgwKoAMEVgw= |
+
+Resultado 7/7. El POST autorizado se comprobó con JSON deliberadamente
+malformado para que llegara al backend y se rechazara antes de persistir.
+No se generó una receta ni se publicó un mensaje de reserva.
+
+El control posterior SSM 76446061-e028-4381-8002-50c8ad9ba2e7 devolvió
+ambos nodos Ready/Active, los cinco servicios 1/1 y los códigos esperados
+de los cuatro backends privados. La asociación existente SQS–Lambda
+continuó Enabled con lote 1.
+
+Los resultados completan la evidencia de login, JWT y control de acceso
+para IE4 e IE5 en el entorno individual. Las restricciones de FARMACEUTICO
+siguen respaldadas por las pruebas previas con JWT sintéticos.
