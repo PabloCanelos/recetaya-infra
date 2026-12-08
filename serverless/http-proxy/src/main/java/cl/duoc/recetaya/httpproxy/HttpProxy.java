@@ -24,7 +24,8 @@ public final class HttpProxy implements RequestHandler<HttpProxy.Event, HttpProx
             "POST /api/v1/recetas", 18080,
             "GET /api/v1/medicamentos", 18082,
             "POST /api/v1/medicamentos", 18082,
-            "GET /api/v1/dispensaciones", 18084);
+            "GET /api/v1/dispensaciones", 18084,
+            "POST /api/v1/dispensaciones", 18084);
     private final String host;
     private final Transport transport;
 
@@ -53,6 +54,9 @@ public final class HttpProxy implements RequestHandler<HttpProxy.Event, HttpProx
         if (event == null || !"2.0".equals(event.version()) || !PORTS.containsKey(
                 event.routeKey() == null ? "" : event.routeKey())) {
             return error(404, "Ruta desconocida");
+        }
+        if ("POST /api/v1/dispensaciones".equals(event.routeKey()) && pharmacistId(event) == null) {
+            return error(403, "Identidad de farmacia no verificada");
         }
         try {
             HttpResponse<byte[]> upstream = transport.send(request(event));
@@ -93,6 +97,9 @@ public final class HttpProxy implements RequestHandler<HttpProxy.Event, HttpProx
                 }
             });
         }
+        if ("POST /api/v1/dispensaciones".equals(event.routeKey())) {
+            builder.setHeader("X-RecetaYa-Pharmacist-Id", pharmacistId(event));
+        }
         HttpRequest.BodyPublisher body = HttpRequest.BodyPublishers.noBody();
         if (event.body() != null) {
             byte[] bytes = event.isBase64Encoded() ? Base64.getDecoder().decode(event.body())
@@ -100,6 +107,17 @@ public final class HttpProxy implements RequestHandler<HttpProxy.Event, HttpProx
             body = HttpRequest.BodyPublishers.ofByteArray(bytes);
         }
         return builder.method(route[0], body).build();
+    }
+
+    private static String pharmacistId(Event event) {
+        if (event.requestContext() == null
+                || !(event.requestContext().get("authorizer") instanceof Map<?, ?> auth)
+                || !(auth.get("lambda") instanceof Map<?, ?> context)
+                || !(context.get("idFarmaceutico") instanceof String id)
+                || !id.matches("[1-9][0-9]{0,9}")) {
+            return null;
+        }
+        return id;
     }
 
     private static Result error(int status, String message) {
@@ -113,7 +131,7 @@ public final class HttpProxy implements RequestHandler<HttpProxy.Event, HttpProx
     }
 
     public record Event(String version, String routeKey, String rawQueryString, Map<String, String> headers,
-                        String body, boolean isBase64Encoded) {}
+                        String body, boolean isBase64Encoded, Map<String, Object> requestContext) {}
 
     public record Result(int statusCode, Map<String, String> headers, String body, boolean isBase64Encoded) {}
 }

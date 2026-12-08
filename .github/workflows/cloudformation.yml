@@ -133,8 +133,8 @@ jobs:
             | .AuthorizerId | select(type == "string" and length > 0)' <<< "$authorizers")
           pass
 
-          check='Siete rutas exactas; solo el login es público'
-          expected_routes='["POST /api/v1/auth/login","GET /api/v1/usuarios","GET /api/v1/recetas","POST /api/v1/recetas","GET /api/v1/medicamentos","POST /api/v1/medicamentos","GET /api/v1/dispensaciones"]'
+          check='Ocho rutas exactas; solo el login es público'
+          expected_routes='["POST /api/v1/auth/login","GET /api/v1/usuarios","GET /api/v1/recetas","POST /api/v1/recetas","GET /api/v1/medicamentos","POST /api/v1/medicamentos","GET /api/v1/dispensaciones","POST /api/v1/dispensaciones"]'
           aws_read apigatewayv2 get-routes --api-id "$api_id" --output json \
             | jq -e --argjson keys "$expected_routes" --arg target "integrations/$integration_id" --arg auth "$authorizer_id" '
               .Items | (map(.RouteKey) | sort) == ($keys | sort)

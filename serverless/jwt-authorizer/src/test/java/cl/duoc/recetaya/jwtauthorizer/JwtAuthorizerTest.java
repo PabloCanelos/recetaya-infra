@@ -44,6 +44,7 @@ class JwtAuthorizerTest {
         "POST /api/v1/medicamentos, MEDICO, false",
         "GET /api/v1/dispensaciones, FARMACEUTICO, true",
         "GET /api/v1/dispensaciones, MEDICO, false",
+        "POST /api/v1/dispensaciones, MEDICO, false",
         "GET /api/v1/recetas, ADMIN, false"
     })
     void aplicaLaPoliticaRegistrada(String route, String role, boolean expected) {
@@ -57,6 +58,13 @@ class JwtAuthorizerTest {
         "GET /api/v1/recetas/123", "GET /api/v1/recetas/", "GET /api/v1/desconocida"})
     void deniegaRutasNoRegistradas(String route) {
         assertFalse(authorized(route, sign(token("MEDICO"), TEST_KEY)));
+    }
+
+    @Test
+    void transmiteLaIdentidadFirmadaSoloAlPostDeDispensacion() {
+        var response = authorizer.handleRequest(event("POST /api/v1/dispensaciones",
+                Map.of("authorization", "Bearer " + sign(token("FARMACEUTICO"), TEST_KEY))), null);
+        assertEquals(Map.of("isAuthorized", true, "context", Map.of("idFarmaceutico", "42")), response);
     }
 
     @Test
@@ -151,7 +159,7 @@ class JwtAuthorizerTest {
     }
 
     private boolean authorized(String route, String token) {
-        return authorizer.handleRequest(event(route, Map.of("authorization", "Bearer " + token)),
+        return (Boolean) authorizer.handleRequest(event(route, Map.of("authorization", "Bearer " + token)),
                 null).get("isAuthorized");
     }
 

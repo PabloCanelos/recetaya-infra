@@ -22,7 +22,7 @@ class HttpProxyTest {
     })
     void mapsOnlyExplicitBackends(String method, String path, int port) {
         var request = proxy.request(new HttpProxy.Event("2.0", method + " " + path, "q=a%2Fb&q=c",
-                Map.of("Authorization", "Bearer synthetic-test-value", "Host", "untrusted.invalid"), null, false));
+                Map.of("Authorization", "Bearer synthetic-test-value", "Host", "untrusted.invalid"), null, false, null));
         assertEquals(method, request.method());
         assertEquals("http://127.0.0.1:" + port + path + "?q=a%2Fb&q=c", request.uri().toString());
         assertEquals("Bearer synthetic-test-value", request.headers().firstValue("Authorization").orElseThrow());
@@ -30,29 +30,42 @@ class HttpProxyTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"GET /api/v1/reservas", "PATCH /api/v1/recetas/1", "POST /api/v1/dispensaciones", "$default"})
+    @CsvSource({"GET /api/v1/reservas", "PATCH /api/v1/recetas/1", "$default"})
     void rejectsUnlistedRoutes(String key) {
-        assertEquals(404, proxy.handleRequest(new HttpProxy.Event("2.0", key, null, null, null, false), null)
+        assertEquals(404, proxy.handleRequest(new HttpProxy.Event("2.0", key, null, null, null, false, null), null)
                 .statusCode());
     }
 
     @Test
     void rejectsFragmentAndMalformedBody() {
         String route = "POST /api/v1/recetas";
-        assertEquals(400, proxy.handleRequest(new HttpProxy.Event("2.0", route, "x=#fragment", null, null, false),
+        assertEquals(400, proxy.handleRequest(new HttpProxy.Event("2.0", route, "x=#fragment", null, null, false, null),
                 null).statusCode());
-        assertEquals(400, proxy.handleRequest(new HttpProxy.Event("2.0", route, null, null, "%%%", true),
+        assertEquals(400, proxy.handleRequest(new HttpProxy.Event("2.0", route, null, null, "%%%", true, null),
                 null).statusCode());
+    }
+
+    @Test
+    void trustsOnlyTheAuthorizerContextForDispensation() {
+        String route = "POST /api/v1/dispensaciones";
+        var headers = Map.of("x-recetaya-pharmacist-id", "999");
+        var untrusted = new HttpProxy.Event("2.0", route, null, headers, "{}", false, null);
+        assertEquals(403, proxy.handleRequest(untrusted, null).statusCode());
+        var context = Map.<String, Object>of("authorizer", Map.of("lambda", Map.of("idFarmaceutico", "42")));
+        var verified = new HttpProxy.Event("2.0", route, null, headers, "{}", false, context);
+        var request = proxy.request(verified);
+        assertEquals(18084, request.uri().getPort());
+        assertEquals("42", request.headers().firstValue("X-RecetaYa-Pharmacist-Id").orElseThrow());
     }
 
     @Test
     void rejectsOtherPayloadVersions() {
         assertEquals(404, proxy.handleRequest(new HttpProxy.Event("1.0", "GET /api/v1/recetas",
-                null, null, null, false), null).statusCode());
+                null, null, null, false, null), null).statusCode());
     }
     @Test
     void reportsTransportFailuresWithoutDisclosingDetails() {
-        var event = new HttpProxy.Event("2.0", "GET /api/v1/recetas", null, null, null, false);
+        var event = new HttpProxy.Event("2.0", "GET /api/v1/recetas", null, null, null, false, null);
         var timeout = new HttpProxy("127.0.0.1", request -> { throw new HttpTimeoutException("private"); });
         var unavailable = new HttpProxy("127.0.0.1", request -> { throw new IOException("private"); });
         assertEquals(504, timeout.handleRequest(event, null).statusCode());

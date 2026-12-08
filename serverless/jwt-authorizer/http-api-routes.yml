@@ -88,3 +88,12 @@ Resources:
       Target: !Sub 'integrations/${DispensacionIntegrationId}'
       AuthorizationType: CUSTOM
       AuthorizerId: !Ref JwtAuthorizer
+
+  CrearDispensacion:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApiId
+      RouteKey: 'POST /api/v1/dispensaciones'
+      Target: !Sub 'integrations/${DispensacionIntegrationId}'
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref JwtAuthorizer

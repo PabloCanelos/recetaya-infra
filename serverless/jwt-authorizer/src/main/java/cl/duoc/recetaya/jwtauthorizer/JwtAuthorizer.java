@@ -9,7 +9,7 @@ import com.amazonaws.services.lambda.runtime.Context;
 import com.amazonaws.services.lambda.runtime.RequestHandler;
 import io.jsonwebtoken.JwtException;
 
-public final class JwtAuthorizer implements RequestHandler<Map<String, Object>, Map<String, Boolean>> {
+public final class JwtAuthorizer implements RequestHandler<Map<String, Object>, Map<String, Object>> {
 
     private static final Pattern BEARER = Pattern.compile(
             "^Bearer ([A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)$",
@@ -23,9 +23,10 @@ public final class JwtAuthorizer implements RequestHandler<Map<String, Object>, 
             "POST /api/v1/recetas", Set.of(MEDICO),
             "GET /api/v1/medicamentos", AMBOS_ROLES,
             "POST /api/v1/medicamentos", Set.of(FARMACEUTICO),
-            "GET /api/v1/dispensaciones", Set.of(FARMACEUTICO));
-    private static final Map<String, Boolean> DENEGADO = Map.of("isAuthorized", false);
-    private static final Map<String, Boolean> AUTORIZADO = Map.of("isAuthorized", true);
+            "GET /api/v1/dispensaciones", Set.of(FARMACEUTICO),
+            "POST /api/v1/dispensaciones", Set.of(FARMACEUTICO));
+    private static final Map<String, Object> DENEGADO = Map.of("isAuthorized", false);
+    private static final Map<String, Object> AUTORIZADO = Map.of("isAuthorized", true);
 
     private final JwtVerifier verifier;
 
@@ -39,7 +40,7 @@ public final class JwtAuthorizer implements RequestHandler<Map<String, Object>, 
     }
 
     @Override
-    public Map<String, Boolean> handleRequest(Map<String, Object> event, Context context) {
+    public Map<String, Object> handleRequest(Map<String, Object> event, Context context) {
         if (event == null || !"2.0".equals(event.get("version"))
                 || !"REQUEST".equals(event.get("type"))
                 || !(event.get("routeKey") instanceof String routeKey)
@@ -75,7 +76,15 @@ public final class JwtAuthorizer implements RequestHandler<Map<String, Object>, 
         }
 
         try {
-            return roles.contains(verifier.verifiedRole(bearer.group(1))) ? AUTORIZADO : DENEGADO;
+            var principal = verifier.verify(bearer.group(1));
+            if (!roles.contains(principal.role())) {
+                return DENEGADO;
+            }
+            if ("POST /api/v1/dispensaciones".equals(routeKey)) {
+                return Map.of("isAuthorized", true,
+                        "context", Map.of("idFarmaceutico", Long.toString(principal.userId())));
+            }
+            return AUTORIZADO;
         } catch (JwtException | IllegalArgumentException exception) {
             return DENEGADO;
         }

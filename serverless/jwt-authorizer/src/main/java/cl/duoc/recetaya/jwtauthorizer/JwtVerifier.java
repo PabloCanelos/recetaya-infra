@@ -51,7 +51,7 @@ final class JwtVerifier {
         this.clock = clock;
     }
 
-    String verifiedRole(String token) {
+    Principal verify(String token) {
         var claims = parser.parseSignedClaims(token).getPayload();
         String subject = claims.getSubject();
         String role = claims.get("rol", String.class);
@@ -65,8 +65,10 @@ final class JwtVerifier {
                 || issuedAt.after(now) || !expiry.after(now) || !expiry.after(issuedAt)) {
             throw new IllegalArgumentException("Claims JWT inválidos");
         }
-        return role;
+        return new Principal(role, ((Number) userId).longValue());
     }
+
+    record Principal(String role, long userId) {}
 
     private static boolean positiveInteger(Object value) {
         return (value instanceof Integer || value instanceof Long)
