@@ -51,7 +51,7 @@ jobs:
               | jq -e --arg sha "$sha" '.head_sha == $sha and .status == "completed"' >/dev/null
             curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$endpoint/jobs" \
               | jq -e 'any(.jobs[]; .name == "Pruebas, JAR e imagen Docker" and .conclusion == "success")' >/dev/null
-            printf '- [%s](https://github.com/%s/actions/runs/%s) — `%s`\n' "$repo" "$repo" "$run" "$sha" >> "$GITHUB_STEP_SUMMARY"
+            printf -- '- [%s](https://github.com/%s/actions/runs/%s) — `%s`\n' "$repo" "$repo" "$run" "$sha" >> "$GITHUB_STEP_SUMMARY"
           }
           check Receta-ya/recetaya-auth-usuarios 46036697704 "$AUTH_IMAGE"
           check PabloCanelos/recetaya-recetas-eft 48185613276 "$RECETAS_IMAGE"
