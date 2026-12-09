@@ -7,18 +7,23 @@ on:
     branches: [main]
     paths:
       - stack.yml
-      - mysql-init.sql
       - swarm/images.env
-      - swarm/deploy.sh
-      - .github/workflows/swarm.yml
+      - swarm/deploy-eft-apps.sh
+      - '.github/workflows/swarm.yml'
   workflow_dispatch:
+    inputs:
+      deploy_approved:
+        description: 'Confirmar la ejecución sobre los cuatro microservicios de la EFT'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   validate:
-    name: Validar el stack
+    name: Validar stack y revisiones CI
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -27,18 +32,38 @@ jobs:
           persist-credentials: false
       - name: Validar configuración y script
         run: |
-          bash -n swarm/deploy.sh
+          set -euo pipefail
+          bash -n swarm/deploy-eft-apps.sh
           set -a
-          . ./swarm/images.env
+          source swarm/images.env
           set +a
           docker stack config -c stack.yml >/dev/null
+      - name: Comprobar compilación, pruebas e imagen para cada SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source swarm/images.env
+          check() {
+            local repo=$1 run=$2 image=$3 sha=${3##*:}
+            local endpoint="https://api.github.com/repos/$repo/actions/runs/$run"
+            curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$endpoint" \
+              | jq -e --arg sha "$sha" '.head_sha == $sha and .status == "completed"' >/dev/null
+            curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$endpoint/jobs" \
+              | jq -e 'any(.jobs[]; .name == "Pruebas, JAR e imagen Docker" and .conclusion == "success")' >/dev/null
+            printf '- [%s](https://github.com/%s/actions/runs/%s) — `%s`\n' "$repo" "$repo" "$run" "$sha" >> "$GITHUB_STEP_SUMMARY"
+          }
+          check Receta-ya/recetaya-auth-usuarios 46036697704 "$AUTH_IMAGE"
+          check PabloCanelos/recetaya-recetas-eft 48185613276 "$RECETAS_IMAGE"
+          check Receta-ya/recetaya-inventario 46036353489 "$INVENTARIO_IMAGE"
+          check PabloCanelos/recetaya-dispensacion 48181644991 "$DISPENSACION_IMAGE"
 
   deploy:
-    name: Desplegar y probar en AWS
+    name: Conciliar y verificar aplicaciones en AWS
     needs: validate
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && vars.SWARM_MANAGER_INSTANCE_ID != ''
+    if: github.ref == 'refs/heads/feature/eft-http-api' && github.event_name == 'workflow_dispatch' && inputs.deploy_approved
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 18
     concurrency:
       group: recetaya-swarm-learner-lab
       cancel-in-progress: false
@@ -46,7 +71,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Ejecutar despliegue en el manager
+      - name: Ejecutar despliegue controlado por SSM
         env:
           AWS_EXPECTED_ACCOUNT: ${{ vars.AWS_EXPECTED_ACCOUNT }}
           SWARM_MANAGER_INSTANCE_ID: ${{ vars.SWARM_MANAGER_INSTANCE_ID }}
@@ -57,52 +82,55 @@ jobs:
           AWS_PAGER: ''
         run: |
           set -euo pipefail
-          : "${AWS_ACCESS_KEY_ID:?Falta AWS_ACCESS_KEY_ID}"
-          : "${AWS_SECRET_ACCESS_KEY:?Falta AWS_SECRET_ACCESS_KEY}"
-          : "${AWS_SESSION_TOKEN:?Falta AWS_SESSION_TOKEN}"
-
-          : "${AWS_EXPECTED_ACCOUNT:?Falta AWS_EXPECTED_ACCOUNT}"
+          : "${AWS_ACCESS_KEY_ID:?Falta la sesión temporal de AWS}"
+          : "${AWS_SECRET_ACCESS_KEY:?Falta la sesión temporal de AWS}"
+          : "${AWS_SESSION_TOKEN:?Falta el token temporal de AWS}"
+          [[ "$AWS_EXPECTED_ACCOUNT" =~ ^[0-9]{8}0043$ ]]
           [[ "$(aws sts get-caller-identity --query Account --output text)" == "$AWS_EXPECTED_ACCOUNT" ]]
-          manager_role=$(aws ec2 describe-instances --instance-ids "$SWARM_MANAGER_INSTANCE_ID" --query 'Reservations[0].Instances[0].Tags[?Key==`Role`].Value|[0]' --output text)
-          manager_project=$(aws ec2 describe-instances --instance-ids "$SWARM_MANAGER_INSTANCE_ID" --query 'Reservations[0].Instances[0].Tags[?Key==`Project`].Value|[0]' --output text)
-          [[ "$manager_role" == manager && "$manager_project" == RecetaYa-EFT ]]
-
-          bundle=$(tar -czf - stack.yml mysql-init.sql swarm/images.env swarm/deploy.sh | base64 -w0)
+          nodes=$(aws ec2 describe-instances --filters Name=tag:Project,Values=RecetaYa-EFT Name=instance-state-name,Values=running \
+            --query 'Reservations[].Instances[].{id:InstanceId,role:Tags[?Key==`Role`]|[0].Value}' --output json)
+          jq -e --arg manager "$SWARM_MANAGER_INSTANCE_ID" 'length == 2
+            and (map(.role) | sort) == ["manager","worker"]
+            and any(.[]; .role == "manager" and .id == $manager)' <<< "$nodes" >/dev/null
+          worker=$(jq -er '.[] | select(.role == "worker") | .id' <<< "$nodes")
+          source swarm/images.env
+          printf -v check_images 'docker image inspect %q %q %q %q >/dev/null' \
+            "recetaya-local/${AUTH_IMAGE##*/}" "recetaya-local/${RECETAS_IMAGE##*/}" \
+            "recetaya-local/${INVENTARIO_IMAGE##*/}" "recetaya-local/${DISPENSACION_IMAGE##*/}"
+          params=$(jq -cn --arg cmd "$check_images" '{commands:[$cmd],executionTimeout:["45"]}')
+          preflight=$(aws ssm send-command --document-name AWS-RunShellScript \
+            --instance-ids "$SWARM_MANAGER_INSTANCE_ID" "$worker" --parameters "$params" \
+            --query Command.CommandId --output text)
+          for node in "$SWARM_MANAGER_INSTANCE_ID" "$worker"; do
+            aws ssm wait command-executed --command-id "$preflight" --instance-id "$node"
+          done
+          printf 'Preflight de imágenes en ambos nodos: %s\n' "$preflight" | tee -a "$GITHUB_STEP_SUMMARY"
+          bundle=$(tar -czf - swarm/images.env swarm/deploy-eft-apps.sh | base64 -w0)
           remote=$(cat <<SCRIPT
           set -eu
-          export HOME=/root DOCKER_CONFIG=/root/.docker
-          export RECETAYA_OUTBOX_ENABLED=true
-          export AWS_SQS_RESERVA_URL="https://sqs.us-east-1.amazonaws.com/$AWS_EXPECTED_ACCOUNT/recetaya-reservas-prueba"
           release=\$(mktemp -d)
           trap 'rm -rf -- "\$release"' EXIT
           printf '%s' '$bundle' | base64 -d | tar -xzf - -C "\$release"
-          cd "\$release"
-          bash swarm/deploy.sh
+          bash "\$release/swarm/deploy-eft-apps.sh"
           SCRIPT
           )
-          parameters=$(jq -cn --arg script "$remote" '{commands:[$script],executionTimeout:["480"]}')
-          command_id=$(aws ssm send-command \
-            --document-name AWS-RunShellScript --instance-ids "$SWARM_MANAGER_INSTANCE_ID" \
-            --timeout-seconds 60 \
-            --comment "RecetaYa $GITHUB_SHA" --parameters "$parameters" \
-            --query Command.CommandId --output text)
-          echo "SSM Command ID: $command_id"
-
-          for attempt in {1..55}; do
+          params=$(jq -cn --arg script "$remote" '{commands:[$script],executionTimeout:["600"]}')
+          command_id=$(aws ssm send-command --document-name AWS-RunShellScript --instance-ids "$SWARM_MANAGER_INSTANCE_ID" \
+            --comment "RecetaYa IE13 $GITHUB_SHA" --parameters "$params" --query Command.CommandId --output text)
+          printf 'SSM Command ID: %s\n' "$command_id" | tee -a "$GITHUB_STEP_SUMMARY"
+          for attempt in {1..70}; do
             invocation=$(aws ssm list-command-invocations --command-id "$command_id" \
               --instance-id "$SWARM_MANAGER_INSTANCE_ID" --details --output json)
             status=$(jq -r '.CommandInvocations[0].Status // ""' <<< "$invocation")
             case "$status" in
-              ''|Pending|InProgress|Delayed|Cancelling)
-                sleep 10
-                ;;
+              ''|Pending|InProgress|Delayed|Cancelling) sleep 8 ;;
               *)
-                jq -r '.CommandInvocations[0].CommandPlugins[]?.Output' <<< "$invocation"
+                jq -r '.CommandInvocations[0].CommandPlugins[]?.Output' <<< "$invocation" | tee -a "$GITHUB_STEP_SUMMARY"
                 echo "Estado SSM: $status"
                 [[ "$status" == Success ]]
-                exit
+                exit 0
                 ;;
             esac
           done
-          echo "Tiempo agotado al consultar SSM para $command_id" >&2
+          echo "No se confirmó la finalización de $command_id" >&2
           exit 1
