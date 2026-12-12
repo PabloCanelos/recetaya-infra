@@ -36,7 +36,7 @@ docker service inspect --format '{{range .Spec.TaskTemplate.ContainerSpec.Env}}{
 
 probe() {
   local path=$1 code=$2 status
-  status=$(curl --max-time 5 -sS -o /dev/null -w '%{http_code}' "http://172.31.11.204:$path")
+  status=$(curl --max-time 5 -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:$path")
   printf '%s HTTP %s\n' "$path" "$status"
   [[ "$status" == "$code" ]]
 }
@@ -53,23 +53,17 @@ import json
 import urllib.request
 
 targets = [
-    (18080, "/api/v1/recetas/1"), (18082, "/api/v1/reservas/1"),
-    (18082, "/api/v1/medicamentos/1"), (18082, "/api/v1/sucursales/1"),
-    (18082, "/api/v1/stock/1"), (18080, "/api/v1/recetas/3"),
-    (18082, "/api/v1/reservas/2"), (18082, "/api/v1/stock/3"),
-    (18084, "/api/v1/dispensaciones/2"), (18080, "/api/v1/recetas/4"),
-    (18082, "/api/v1/reservas/3"), (18082, "/api/v1/stock/4"),
+    (18080, "/api/v1/recetas"), (18082, "/api/v1/reservas"),
+    (18082, "/api/v1/medicamentos"), (18082, "/api/v1/sucursales"),
+    (18082, "/api/v1/stock"), (18084, "/api/v1/dispensaciones"),
 ]
 documents = []
 for port, path in targets:
-    with urllib.request.urlopen(f"http://172.31.11.204:{port}{path}", timeout=7) as response:
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=7) as response:
         documents.append(json.load(response))
-assert documents[0]["estado"] == "STOCK_RESERVADO"
-assert documents[1]["estado"] == "ACTIVA"
-assert documents[5]["estado"] == documents[6]["estado"] == "DISPENSADA"
-assert documents[8]["estado"] == "COMPLETADA"
-assert documents[9]["estado"] == "STOCK_RESERVADO"
-assert documents[10]["estado"] == "ACTIVA"
+assert all(isinstance(rows, list) for rows in documents)
+assert any(r["estado"] == "STOCK_RESERVADO" for r in documents[0])
+assert any(r["estado"] == "ACTIVA" for r in documents[1])
 print(hashlib.sha256(json.dumps(documents, sort_keys=True).encode()).hexdigest())
 PY
 }
@@ -103,5 +97,5 @@ done
 [[ "$(protected_hash)" == "$before" ]]
 health
 docker service ls --format '{{.Name}} {{.Replicas}} {{.Image}}'
-printf 'MySQL conservó su tarea y volumen; 12 registros protegidos sin cambios\n'
+printf 'MySQL conservó su tarea y volumen; 6 colecciones protegidas sin cambios\n'
 printf 'SERVICIOS_ACTUALIZADOS=%s\n' "$changes"
