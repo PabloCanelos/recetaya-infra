@@ -12,7 +12,7 @@ for ref in "${refs[@]}"; do
   expected+=("recetaya-local/${ref##*/}")
 done
 
-mountpoint -q /srv/recetaya
+test -d /srv/recetaya/mysql && findmnt -T /srv/recetaya/mysql >/dev/null || exit 1
 mysql_task() {
   docker ps --filter label=com.docker.swarm.service.name=recetaya_mysql --format '{{.ID}}'
 }

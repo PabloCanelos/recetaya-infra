@@ -6,7 +6,7 @@ on:
       - 'cloudformation/recetaya-api-routes.yaml'
       - '.github/workflows/cloudformation.yml'
   push:
-    branches: [main]
+    branches: [main, feature/eft-654654509946]
     paths:
       - 'cloudformation/recetaya-api-routes.yaml'
       - '.github/workflows/cloudformation.yml'
@@ -44,18 +44,18 @@ jobs:
       - name: Comprobar la configuración desplegada
         shell: bash
         env:
-          AWS_EXPECTED_ACCOUNT: ${{ vars.AWS_EXPECTED_ACCOUNT }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_EXPECTED_ACCOUNT: '654654509946'
+          AWS_ACCESS_KEY_ID: ${{ secrets.EFT654_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.EFT654_AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.EFT654_AWS_SESSION_TOKEN }}
           AWS_DEFAULT_REGION: us-east-1
           AWS_PAGER: ''
           AWS_CLI_AUTO_PROMPT: 'off'
         run: |
           set -euo pipefail
 
-          readonly region=us-east-1 api_id=9vxkq35u2e
-          readonly authorizer=recetaya-eft-jwt-authorizer proxy=recetaya-eft-http-proxy
+          readonly region=us-east-1 api_id=kuyovpd712
+          readonly authorizer=recetaya-jwt proxy=recetaya-proxy
           readonly reserva=recetaya-reserva-prueba queue=recetaya-reservas-prueba
           check='Preparación'
           trap 'printf "::error::Falló la comprobación: %s\n" "$check"; printf -- "- Falló: %s\n" "$check" >> "$GITHUB_STEP_SUMMARY"' ERR
@@ -74,7 +74,7 @@ jobs:
           : "${AWS_ACCESS_KEY_ID:?Falta el secreto temporal de AWS}"
           : "${AWS_SECRET_ACCESS_KEY:?Falta el secreto temporal de AWS}"
           : "${AWS_SESSION_TOKEN:?Falta el token temporal de AWS}"
-          [[ "$AWS_EXPECTED_ACCOUNT" =~ ^[0-9]{8}0043$ ]]
+          [[ "$AWS_EXPECTED_ACCOUNT" =~ ^654654509946$ ]]
           account=$(aws_read sts get-caller-identity --query Account --output text)
           [[ "$account" == "$AWS_EXPECTED_ACCOUNT" ]]
           pass

@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, feature/docker-swarm]
   push:
-    branches: [main]
+    branches: [main, feature/eft-654654509946]
     paths:
       - stack.yml
       - swarm/images.env
@@ -54,14 +54,14 @@ jobs:
             printf -- '- [%s](https://github.com/%s/actions/runs/%s) — `%s`\n' "$repo" "$repo" "$run" "$sha" >> "$GITHUB_STEP_SUMMARY"
           }
           check Receta-ya/recetaya-auth-usuarios 46036697704 "$AUTH_IMAGE"
-          check PabloCanelos/recetaya-recetas-eft 48185613276 "$RECETAS_IMAGE"
+          check PabloCanelos/recetaya-recetas-eft 48186879747 "$RECETAS_IMAGE"
           check Receta-ya/recetaya-inventario 46036353489 "$INVENTARIO_IMAGE"
-          check PabloCanelos/recetaya-dispensacion 48181644991 "$DISPENSACION_IMAGE"
+          check PabloCanelos/recetaya-dispensacion 48182538064 "$DISPENSACION_IMAGE"
 
   deploy:
     name: Conciliar y verificar aplicaciones en AWS
     needs: validate
-    if: github.ref == 'refs/heads/feature/eft-http-api' && github.event_name == 'workflow_dispatch' && inputs.deploy_approved
+    if: github.ref == 'refs/heads/feature/eft-654654509946' && github.event_name == 'workflow_dispatch' && inputs.deploy_approved
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     concurrency:
@@ -73,11 +73,11 @@ jobs:
           persist-credentials: false
       - name: Ejecutar despliegue controlado por SSM
         env:
-          AWS_EXPECTED_ACCOUNT: ${{ vars.AWS_EXPECTED_ACCOUNT }}
-          SWARM_MANAGER_INSTANCE_ID: ${{ vars.SWARM_MANAGER_INSTANCE_ID }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_EXPECTED_ACCOUNT: '654654509946'
+          SWARM_MANAGER_INSTANCE_ID: 'i-01cb8de967a7221f4'
+          AWS_ACCESS_KEY_ID: ${{ secrets.EFT654_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.EFT654_AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.EFT654_AWS_SESSION_TOKEN }}
           AWS_DEFAULT_REGION: us-east-1
           AWS_PAGER: ''
         run: |
@@ -85,7 +85,7 @@ jobs:
           : "${AWS_ACCESS_KEY_ID:?Falta la sesión temporal de AWS}"
           : "${AWS_SECRET_ACCESS_KEY:?Falta la sesión temporal de AWS}"
           : "${AWS_SESSION_TOKEN:?Falta el token temporal de AWS}"
-          [[ "$AWS_EXPECTED_ACCOUNT" =~ ^[0-9]{8}0043$ ]]
+          [[ "$AWS_EXPECTED_ACCOUNT" =~ ^654654509946$ ]]
           [[ "$(aws sts get-caller-identity --query Account --output text)" == "$AWS_EXPECTED_ACCOUNT" ]]
           nodes=$(aws ec2 describe-instances --filters Name=tag:Project,Values=RecetaYa-EFT Name=instance-state-name,Values=running \
             --query 'Reservations[].Instances[].{id:InstanceId,role:Tags[?Key==`Role`]|[0].Value}' --output json)

@@ -5,7 +5,7 @@ on:
     branches:
       - main
       - feature/gateway-reservas
-      - feature/eft-http-api
+      - feature/eft-654654509946
     paths:
       - 'serverless/reserva-stock/**'
       - 'serverless/jwt-authorizer/**'
